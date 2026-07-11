@@ -1,0 +1,37 @@
+[project]
+name = "talos"
+version = "0.1.0"
+description = "Self-verifying patch & rollback orchestration for fleet operations"
+requires-python = ">=3.12"
+dependencies = [
+    "openai-agents",
+    "pydantic>=2",
+    "pypsrp",
+    "fastapi",
+    "httpx",
+    "uvicorn",
+    "sse-starlette",
+    "pyyaml",
+    "python-dotenv",
+    "typer",
+]
+
+[dependency-groups]
+dev = [
+    "pytest",
+    "pytest-asyncio",
+]
+
+[project.scripts]
+talos = "talos.cli:app"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/talos", "ui"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
