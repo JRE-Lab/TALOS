@@ -1,0 +1,8 @@
+# demo/directives/s3.yaml — seeded regression -> auto-rollback
+patch_id: s3-fleetservice-215
+service: FleetService
+target_version: '2.1.5'
+urgency: normal
+constraints:
+  - standard canary-first rollout
+notes: Routine-looking update; v2.1.5 carries a seeded regression that surfaces during soak.

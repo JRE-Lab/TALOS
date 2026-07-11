@@ -1,0 +1,620 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TALOS War Room</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #05080d;
+    --panel: #0b1119;
+    --panel-2: #0e1621;
+    --line: #203044;
+    --line-hot: #34506d;
+    --text: #e8f0f7;
+    --muted: #8293a5;
+    --cyan: #4cc9ff;
+    --blue: #4d83ff;
+    --green: #39e39b;
+    --amber: #ffbd4a;
+    --red: #ff455d;
+    --deep-red: #6f1425;
+    --mono: "Cascadia Code", "SFMono-Regular", Consolas, monospace;
+    --sans: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+
+  * { box-sizing: border-box; }
+  html, body { min-height: 100%; }
+  body {
+    margin: 0;
+    background:
+      linear-gradient(rgba(76, 201, 255, .025) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(76, 201, 255, .025) 1px, transparent 1px),
+      radial-gradient(circle at 50% -25%, #14263b 0, transparent 43rem),
+      var(--bg);
+    background-size: 32px 32px, 32px 32px, auto, auto;
+    color: var(--text);
+    font-family: var(--sans);
+    font-size: 14px;
+    overflow-x: hidden;
+  }
+
+  button { font: inherit; }
+  .shell { width: min(1880px, 100%); min-height: 100vh; margin: auto; padding: 18px 22px 22px; }
+  .topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+    min-height: 58px;
+    margin-bottom: 14px;
+    border-bottom: 1px solid var(--line);
+  }
+  .brand { display: flex; align-items: center; gap: 14px; }
+  .mark {
+    display: grid;
+    width: 38px;
+    height: 38px;
+    place-items: center;
+    border: 1px solid rgba(76, 201, 255, .55);
+    background: rgba(76, 201, 255, .08);
+    color: var(--cyan);
+    box-shadow: inset 0 0 20px rgba(76, 201, 255, .08), 0 0 20px rgba(76, 201, 255, .08);
+    font: 800 21px/1 var(--mono);
+    clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
+  }
+  .brand h1 { margin: 0; font: 750 22px/1 var(--sans); letter-spacing: .18em; }
+  .eyebrow { margin-top: 5px; color: var(--muted); font: 10px/1 var(--mono); letter-spacing: .18em; text-transform: uppercase; }
+  .run-strip { display: flex; align-items: center; justify-content: flex-end; gap: 12px; min-width: 0; }
+  .connection { display: flex; align-items: center; gap: 7px; color: var(--muted); font: 10px var(--mono); letter-spacing: .12em; }
+  .connection::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--amber); box-shadow: 0 0 10px currentColor; }
+  .connection.live::before { background: var(--green); }
+  #run-meta {
+    max-width: min(54vw, 820px);
+    overflow: hidden;
+    color: #b9c8d7;
+    font: 12px var(--mono);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .status-pill { padding: 5px 9px; border: 1px solid var(--line-hot); color: var(--cyan); font: 700 10px var(--mono); letter-spacing: .1em; text-transform: uppercase; }
+
+  .dashboard { display: grid; grid-template-columns: 1.17fr 1fr .9fr; gap: 14px; min-height: calc(100vh - 112px); }
+  .panel {
+    position: relative;
+    min-width: 0;
+    overflow: hidden;
+    border: 1px solid var(--line);
+    background: linear-gradient(145deg, rgba(14, 22, 33, .96), rgba(7, 12, 19, .98));
+    box-shadow: 0 18px 50px rgba(0, 0, 0, .28), inset 0 1px rgba(255,255,255,.025);
+  }
+  .panel::before { content: ""; position: absolute; inset: 0 0 auto; height: 1px; background: linear-gradient(90deg, transparent, rgba(76,201,255,.55), transparent); opacity: .45; }
+  .panel-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 49px; padding: 0 17px; border-bottom: 1px solid var(--line); }
+  .panel-title { margin: 0; font: 700 11px var(--mono); letter-spacing: .16em; text-transform: uppercase; }
+  .panel-index { margin-right: 8px; color: var(--cyan); }
+  .panel-note { color: var(--muted); font: 9px var(--mono); letter-spacing: .1em; text-transform: uppercase; }
+
+  .fleet-panel { display: grid; grid-template-rows: auto minmax(340px, 1fr) auto; }
+  #fleet-map { width: 100%; height: 100%; min-height: 420px; display: block; }
+  .map-grid line { stroke: rgba(76, 201, 255, .055); stroke-width: 1; }
+  .ring-zone { fill: rgba(12, 23, 35, .76); stroke: #263b52; stroke-width: 1; stroke-dasharray: 4 5; }
+  .ring-label { fill: #7890a7; font: 700 10px var(--mono); letter-spacing: .12em; text-transform: uppercase; }
+  .route { stroke: #27435f; stroke-width: 2; stroke-dasharray: 7 7; fill: none; animation: route-flow 1.8s linear infinite; }
+  .host .halo { fill: transparent; stroke-width: 2; opacity: .62; transform-box: fill-box; transform-origin: center; }
+  .host .core { fill: #111e2c; stroke: #5a7188; stroke-width: 2; transition: fill .35s, stroke .35s, filter .35s; }
+  .host .host-name { fill: #edf5fc; font: 700 11px var(--mono); text-anchor: middle; }
+  .host .host-version { fill: #8297aa; font: 10px var(--mono); text-anchor: middle; }
+  .host .host-state { fill: #8297aa; font: 700 9px var(--mono); letter-spacing: .08em; text-anchor: middle; text-transform: uppercase; }
+  .host.state-healthy .core { fill: #0e2b24; stroke: var(--green); filter: drop-shadow(0 0 8px rgba(57,227,155,.3)); }
+  .host.state-healthy .halo { stroke: var(--green); }
+  .host.state-deploying .core { fill: #12284b; stroke: var(--cyan); filter: drop-shadow(0 0 9px rgba(76,201,255,.55)); }
+  .host.state-deploying .halo, .host.state-fixing .halo { stroke: var(--cyan); animation: node-pulse 1.2s ease-out infinite; }
+  .host.state-breached .core { fill: #551322; stroke: var(--red); filter: drop-shadow(0 0 16px rgba(255,69,93,.9)); }
+  .host.state-breached .halo { stroke: var(--red); animation: breach-flare .62s ease-in-out infinite alternate; }
+  .host.state-rolling-back .core { fill: #3c2a10; stroke: var(--amber); filter: drop-shadow(0 0 10px rgba(255,189,74,.5)); }
+  .host.state-rolling-back .halo { stroke: var(--amber); animation: node-pulse 1s ease-out infinite; }
+  .host.state-fixing .core { fill: #10275a; stroke: var(--blue); filter: drop-shadow(0 0 13px rgba(77,131,255,.7)); }
+  .host.state-failed .core { fill: #2a0910; stroke: #8d2639; }
+  .host .fail-x { display: none; stroke: var(--red); stroke-width: 5; stroke-linecap: round; }
+  .host.state-failed .fail-x { display: block; }
+  .map-legend { display: flex; flex-wrap: wrap; gap: 14px; padding: 12px 17px; border-top: 1px solid var(--line); color: var(--muted); font: 9px var(--mono); letter-spacing: .07em; text-transform: uppercase; }
+  .legend-item { display: flex; align-items: center; gap: 6px; }
+  .legend-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); box-shadow: 0 0 7px currentColor; }
+  .legend-dot.green { color: var(--green); background: var(--green); }
+  .legend-dot.blue { color: var(--cyan); background: var(--cyan); }
+  .legend-dot.red { color: var(--red); background: var(--red); }
+  .legend-dot.amber { color: var(--amber); background: var(--amber); }
+
+  .debate-panel { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; }
+  #debate { min-height: 0; padding: 16px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #31455a transparent; }
+  #debate:empty::before { content: "Awaiting Planner proposal..."; display: block; padding: 34px 10px; color: #607487; font: 12px var(--mono); text-align: center; }
+  .turn { position: relative; margin: 0 0 13px; padding: 13px 14px 13px 18px; border: 1px solid var(--line); background: rgba(7, 13, 21, .82); animation: turn-in .35s ease-out both; }
+  .turn::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 3px; background: var(--cyan); }
+  .turn.critic::before { background: var(--amber); }
+  .turn.system::before { background: #697b8e; }
+  .speaker { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 9px; color: var(--cyan); font: 800 10px var(--mono); letter-spacing: .14em; text-transform: uppercase; }
+  .critic .speaker { color: var(--amber); }
+  .system .speaker { color: var(--muted); }
+  .round { color: #607487; font-weight: 500; }
+  .turn p { margin: 0; color: #c2d0dd; font-size: 12px; line-height: 1.55; }
+  .rings { display: grid; gap: 6px; margin: 9px 0 10px; }
+  .ring-summary { padding: 7px 9px; border-left: 2px solid #315c7c; background: rgba(76,201,255,.045); color: #b7dff2; font: 10px/1.45 var(--mono); }
+  .objection { margin: 9px 0 0; padding: 9px 11px; border-left: 2px solid var(--red); background: rgba(255,69,93,.065); }
+  .objection strong { display: block; margin-bottom: 5px; color: #ff8b9a; font-size: 12px; }
+  .objection cite { color: #9eafbf; font: 10px/1.45 var(--mono); font-style: normal; }
+  .approved { color: var(--green) !important; font: 800 14px var(--mono) !important; letter-spacing: .06em; text-transform: uppercase; }
+  .typing { display: inline-flex; gap: 4px; margin-left: 6px; vertical-align: 2px; }
+  .typing i { width: 4px; height: 4px; border-radius: 50%; background: var(--cyan); animation: typing 1s infinite alternate; }
+  .typing i:nth-child(2) { animation-delay: .2s; }.typing i:nth-child(3) { animation-delay: .4s; }
+  .approval-bar { display: none; padding: 13px 16px; border-top: 1px solid rgba(255,189,74,.38); background: rgba(255,189,74,.065); }
+  .approval-bar.show { display: flex; align-items: center; justify-content: space-between; gap: 14px; animation: turn-in .25s ease-out; }
+  .approval-copy strong { display: block; color: var(--amber); font: 800 10px var(--mono); letter-spacing: .12em; text-transform: uppercase; }
+  .approval-copy span { color: #a99b7c; font: 10px var(--mono); }
+  #approve { padding: 9px 15px; border: 1px solid var(--amber); background: var(--amber); color: #211706; font: 800 10px var(--mono); letter-spacing: .1em; text-transform: uppercase; cursor: pointer; box-shadow: 0 0 18px rgba(255,189,74,.18); }
+  #approve:hover { background: #ffd16f; }
+  #approve:disabled { opacity: .5; cursor: wait; }
+
+  .impact-panel { display: grid; grid-template-rows: auto auto minmax(175px, auto) minmax(180px, 1fr); }
+  .counters { display: grid; grid-template-columns: 1fr 1fr; border-bottom: 1px solid var(--line); }
+  .counter { min-height: 113px; padding: 16px; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+  .counter:nth-child(even) { border-right: 0; }
+  .counter:nth-child(n+3) { border-bottom: 0; }
+  .counter-label { color: var(--muted); font: 9px var(--mono); letter-spacing: .12em; text-transform: uppercase; }
+  .counter-value { margin-top: 8px; color: #f4f8fc; font: 750 clamp(26px, 2.15vw, 39px)/1 var(--mono); font-variant-numeric: tabular-nums; letter-spacing: -.05em; }
+  .counter-value.hot { color: var(--green); text-shadow: 0 0 20px rgba(57,227,155,.18); }
+  .counter-unit { margin-top: 6px; color: #5f7285; font: 9px var(--mono); text-transform: uppercase; }
+  .diagnosis { margin: 14px; padding: 14px; border: 1px solid #284158; background: linear-gradient(135deg, rgba(30,66,94,.18), rgba(8,15,23,.8)); }
+  .diagnosis-head { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 10px; color: var(--cyan); font: 800 10px var(--mono); letter-spacing: .12em; text-transform: uppercase; }
+  #confidence { color: var(--muted); }
+  #diagnosis-title { margin: 0 0 8px; color: #edf5fb; font-size: 14px; line-height: 1.35; }
+  #diagnosis-body { margin: 0; color: #96a9ba; font-size: 11px; line-height: 1.55; }
+  #diagnosis-version { display: inline-block; margin-top: 11px; padding: 4px 7px; border: 1px solid rgba(76,201,255,.35); color: var(--cyan); font: 700 10px var(--mono); }
+  .raw-wrap { min-height: 0; border-top: 1px solid var(--line); }
+  .raw-head { display: flex; justify-content: space-between; padding: 10px 14px; color: var(--muted); font: 9px var(--mono); letter-spacing: .12em; text-transform: uppercase; }
+  #feed { height: calc(100% - 34px); min-height: 150px; max-height: 280px; overflow-y: auto; font: 9.5px/1.45 var(--mono); scrollbar-width: thin; scrollbar-color: #31455a transparent; }
+  .event-row { display: grid; grid-template-columns: 60px 132px minmax(0, 1fr); gap: 8px; padding: 6px 14px; border-top: 1px solid rgba(32,48,68,.55); color: #7e91a3; align-items: start; }
+  .event-row .time { color: #526779; white-space: nowrap; }.event-row .kind { color: #8fc8e5; word-break: break-word; }.event-row .payload { color: #74889b; white-space: normal; overflow-wrap: anywhere; word-break: break-word; }
+
+  @keyframes node-pulse { 0% { transform: scale(.78); opacity: .9; } 100% { transform: scale(1.5); opacity: 0; } }
+  @keyframes breach-flare { from { transform: scale(.94); opacity: .75; } to { transform: scale(1.35); opacity: .1; } }
+  @keyframes route-flow { to { stroke-dashoffset: -28; } }
+  @keyframes turn-in { from { opacity: 0; transform: translateY(7px); } to { opacity: 1; transform: none; } }
+  @keyframes typing { to { transform: translateY(-4px); opacity: .4; } }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; } }
+  @media (max-width: 1180px) { .dashboard { grid-template-columns: 1fr 1fr; }.impact-panel { grid-column: 1 / -1; }.impact-panel { grid-template-columns: 1fr 1fr; grid-template-rows: auto auto; }.impact-panel .panel-head { grid-column: 1 / -1; }.raw-wrap { border-left: 1px solid var(--line); border-top: 0; } }
+  @media (max-width: 760px) { .shell { padding: 12px; }.topbar { align-items: flex-start; flex-direction: column; padding-bottom: 12px; }.run-strip { flex-wrap: wrap; justify-content: flex-start; }.dashboard { grid-template-columns: 1fr; }.impact-panel { grid-column: auto; display: grid; grid-template-columns: 1fr; }.impact-panel .panel-head { grid-column: auto; }.raw-wrap { border-left: 0; border-top: 1px solid var(--line); }.event-row { grid-template-columns: 54px 94px minmax(0,1fr); } }
+</style>
+</head>
+<body>
+<main class="shell">
+  <header class="topbar">
+    <div class="brand"><div class="mark">T</div><div><h1>TALOS</h1><div class="eyebrow">Autonomous Fleet Operations / Live War Room</div></div></div>
+    <div class="run-strip"><div id="connection" class="connection">LINKING</div><div id="run-meta">No active rollout</div><div id="run-status" class="status-pill">standby</div></div>
+  </header>
+
+  <section class="dashboard">
+    <section class="panel fleet-panel">
+      <header class="panel-head"><h2 class="panel-title"><span class="panel-index">01</span>Fleet Topology</h2><span id="fleet-count" class="panel-note">0 nodes</span></header>
+      <svg id="fleet-map" role="img" aria-label="Animated fleet rollout map"></svg>
+      <div class="map-legend"><span class="legend-item"><i class="legend-dot green"></i>Healthy</span><span class="legend-item"><i class="legend-dot blue"></i>Deploy / Fix</span><span class="legend-item"><i class="legend-dot red"></i>Breach</span><span class="legend-item"><i class="legend-dot amber"></i>Rollback</span></div>
+    </section>
+
+    <section class="panel debate-panel">
+      <header class="panel-head"><h2 class="panel-title"><span class="panel-index">02</span>Planner / Critic</h2><span class="panel-note">Adversarial review</span></header>
+      <div id="debate" aria-live="polite"></div>
+      <div id="approval-bar" class="approval-bar"><div class="approval-copy"><strong>Human authorization required</strong><span id="approval-ring"></span></div><button id="approve" type="button">Approve ring</button></div>
+    </section>
+
+    <section class="panel impact-panel">
+      <header class="panel-head"><h2 class="panel-title"><span class="panel-index">03</span>Operational Impact</h2><span class="panel-note">Measured live</span></header>
+      <div class="counters">
+        <div class="counter"><div class="counter-label">Recovery time</div><div id="recovery" class="counter-value">0.0</div><div class="counter-unit">seconds / measured</div></div>
+        <div class="counter"><div class="counter-label">Time to detect</div><div id="detection" class="counter-value">0.0</div><div class="counter-unit">seconds from deploy / measured</div></div>
+        <div class="counter"><div class="counter-label">Blast radius</div><div id="blast" class="counter-value">0</div><div class="counter-unit">distinct hosts</div></div>
+        <div class="counter"><div class="counter-label">Cost avoided</div><div id="saved" class="counter-value">$0</div><div class="counter-unit">modeled: 4h x $150/h x 3 resp</div></div>
+      </div>
+      <article class="diagnosis">
+        <div class="diagnosis-head"><span>Diagnostician</span><span id="confidence">Awaiting signal</span></div>
+        <h3 id="diagnosis-title">No anomaly under investigation</h3>
+        <p id="diagnosis-body">Deterministic health gates are monitoring service state, HTTP health, event logs, and memory.</p>
+        <span id="diagnosis-version">NO PROPOSAL</span>
+      </article>
+      <div class="raw-wrap"><div class="raw-head"><span>Raw event stream</span><span id="event-count">0 events</span></div><div id="feed"></div></div>
+    </section>
+  </section>
+</main>
+
+<script>
+(() => {
+  'use strict';
+  const NS = 'http://www.w3.org/2000/svg';
+  const $ = (id) => document.getElementById(id);
+  const state = {
+    hosts: [], run: {}, hostState: new Map(), hostVersion: new Map(),
+    deployFinishedAt: new Map(), breachedHosts: new Set(), pendingRing: null,
+    eventCount: 0, planRings: new Map(), fleetFixedVersion: null
+  };
+
+  function svg(tag, attrs = {}) {
+    const node = document.createElementNS(NS, tag);
+    Object.entries(attrs).forEach(([key, value]) => node.setAttribute(key, value));
+    return node;
+  }
+
+  function setText(node, value) { node.textContent = value == null ? '' : String(value); }
+  function eventTime(ts) {
+    const d = new Date(ts);
+    return Number.isNaN(d.getTime()) ? '--:--:--' : d.toLocaleTimeString([], {hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit'});
+  }
+  function ringHosts(ring) {
+    const planned = state.planRings.get(ring);
+    if (planned) return state.hosts.filter((h) => planned.includes(h.name));
+    return state.hosts.filter((h) => h.ring === ring || state.hostState.get(h.name)?.ring === ring);
+  }
+  function normalizedHealth(health) { return ['healthy', 'breached'].includes(health) ? health : 'unknown'; }
+
+  function updateRun(run = state.run) {
+    state.run = {...state.run, ...run};
+    const active = state.run.patch_id ? `${state.run.patch_id}  /  ${state.run.target_version || '?'}` : 'No active rollout';
+    setText($('run-meta'), active);
+    setText($('run-status'), state.run.status || (state.run.patch_id ? 'running' : 'standby'));
+    if (state.run.awaiting_approval) showApproval(state.run.awaiting_approval);
+  }
+
+  function renderFleet() {
+    const map = $('fleet-map');
+    map.replaceChildren();
+    map.setAttribute('viewBox', '0 0 700 570');
+    map.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+
+    const grid = svg('g', {class: 'map-grid'});
+    for (let x = 20; x < 700; x += 40) grid.append(svg('line', {x1: x, y1: 0, x2: x, y2: 570}));
+    for (let y = 10; y < 570; y += 40) grid.append(svg('line', {x1: 0, y1: y, x2: 700, y2: y}));
+    map.append(grid);
+
+    const rings = [...new Set(state.hosts.map((h) => h.ring || 'unassigned'))];
+    const zoneGap = 18, margin = 25, zoneWidth = (650 - zoneGap * Math.max(0, rings.length - 1)) / Math.max(1, rings.length);
+    const positions = new Map();
+    rings.forEach((ring, ringIndex) => {
+      const x = margin + ringIndex * (zoneWidth + zoneGap);
+      map.append(svg('rect', {class: 'ring-zone', x, y: 42, width: zoneWidth, height: 480, rx: 8}));
+      const label = svg('text', {class: 'ring-label', x: x + 14, y: 68});
+      label.textContent = `RING / ${ring}`;
+      map.append(label);
+      const hosts = state.hosts.filter((h) => (h.ring || 'unassigned') === ring);
+      hosts.forEach((host, hostIndex) => {
+        const px = x + zoneWidth / 2;
+        const py = 150 + hostIndex * Math.min(170, 330 / Math.max(1, hosts.length - 1 || 1));
+        positions.set(host.name, {x: px, y: py});
+      });
+    });
+    const ordered = state.hosts.map((h) => positions.get(h.name)).filter(Boolean);
+    for (let i = 0; i < ordered.length - 1; i++) map.append(svg('path', {class: 'route', d: `M${ordered[i].x},${ordered[i].y} C${ordered[i].x + 70},${ordered[i].y} ${ordered[i+1].x - 70},${ordered[i+1].y} ${ordered[i+1].x},${ordered[i+1].y}`}));
+
+    state.hosts.forEach((host) => {
+      const pos = positions.get(host.name);
+      const visual = state.hostState.get(host.name)?.status || normalizedHealth(host.health);
+      const version = state.hostVersion.get(host.name) || host.version || '?';
+      const group = svg('g', {class: `host state-${visual}`, transform: `translate(${pos.x} ${pos.y})`, 'data-host': host.name});
+      group.append(svg('circle', {class: 'halo', cx: 0, cy: 0, r: 51}));
+      group.append(svg('rect', {class: 'core', x: -76, y: -48, width: 152, height: 96, rx: 9}));
+      const icon = svg('path', {d: 'M-19,-23 H19 V3 H-19 Z M-13,-16 H13 M-13,-8 H7', fill: 'none', stroke: 'currentColor', 'stroke-width': 2, color: '#8198ad'});
+      group.append(icon);
+      const name = svg('text', {class: 'host-name', x: 0, y: 19}); name.textContent = host.name; group.append(name);
+      const ver = svg('text', {class: 'host-version', x: 0, y: 35}); ver.textContent = `v${String(version).replace(/^v/, '')}`; group.append(ver);
+      const status = svg('text', {class: 'host-state', x: 0, y: 65}); status.textContent = visual.replace('-', ' '); group.append(status);
+      group.append(svg('line', {class: 'fail-x', x1: -20, y1: -20, x2: 20, y2: 20}));
+      group.append(svg('line', {class: 'fail-x', x1: 20, y1: -20, x2: -20, y2: 20}));
+      map.append(group);
+    });
+    setText($('fleet-count'), `${state.hosts.length} node${state.hosts.length === 1 ? '' : 's'}`);
+  }
+
+  function setHost(host, status, version) {
+    if (!host) return;
+    state.hostState.set(host, {...(state.hostState.get(host) || {}), status});
+    if (version) state.hostVersion.set(host, version);
+    renderFleet();
+  }
+
+  function addTurn(type, speaker, round, build) {
+    const turn = document.createElement('article');
+    turn.className = `turn ${type}`;
+    const head = document.createElement('div'); head.className = 'speaker';
+    const who = document.createElement('span'); who.textContent = speaker;
+    const r = document.createElement('span'); r.className = 'round'; r.textContent = round ? `ROUND ${round}` : 'LIVE';
+    head.append(who, r); turn.append(head); build(turn); $('debate').append(turn); $('debate').scrollTop = $('debate').scrollHeight;
+  }
+
+  function plannerTurn(data) {
+    const plan = data.plan || {};
+    state.planRings = new Map((plan.rings || []).map((ring) => [ring.name, ring.hosts || []]));
+    addTurn('planner', 'Planner', data.round, (turn) => {
+      const intro = document.createElement('p'); intro.textContent = `Proposed rollout to ${plan.target_version || 'target version'}`; turn.append(intro);
+      const rings = document.createElement('div'); rings.className = 'rings';
+      (plan.rings || []).forEach((ring) => { const item = document.createElement('div'); item.className = 'ring-summary'; item.textContent = `${ring.name} [${(ring.hosts || []).join(', ')}]  soak=${ring.soak_s}s${ring.approval_required ? '  / approval required' : ''}`; rings.append(item); });
+      turn.append(rings);
+      const rationale = document.createElement('p'); rationale.textContent = plan.rationale || 'No rationale supplied.'; turn.append(rationale);
+    });
+  }
+
+  function criticTurn(data) {
+    addTurn('critic', 'Critic', data.round, (turn) => {
+      if (data.approved) { const p = document.createElement('p'); p.className = 'approved'; p.textContent = 'Approved / execution unlocked'; turn.append(p); return; }
+      const intro = document.createElement('p'); intro.textContent = `${(data.objections || []).length} blocking objection${(data.objections || []).length === 1 ? '' : 's'} detected.`; turn.append(intro);
+      (data.objections || []).forEach((obj) => { const quote = document.createElement('blockquote'); quote.className = 'objection'; const claim = document.createElement('strong'); claim.textContent = obj.claim || 'Plan risk detected'; const evidence = document.createElement('cite'); evidence.textContent = obj.evidence || 'No evidence supplied'; quote.append(claim, evidence); turn.append(quote); });
+    });
+  }
+
+  function revisingTurn(data) {
+    addTurn('system', 'Planner', data.round, (turn) => { const p = document.createElement('p'); p.append('Revising plan against Critic evidence'); const dots = document.createElement('span'); dots.className = 'typing'; dots.innerHTML = '<i></i><i></i><i></i>'; p.append(dots); turn.append(p); });
+  }
+
+  function animateNumber(id, target, options = {}) {
+    const node = $(id), from = Number(node.dataset.value || 0), duration = 650, start = performance.now();
+    node.dataset.value = target;
+    node.classList.add('hot');
+    const frame = (now) => {
+      const t = Math.min(1, (now - start) / duration), eased = 1 - Math.pow(1 - t, 3), value = from + (target - from) * eased;
+      node.textContent = options.currency ? `$${Math.round(value).toLocaleString()}` : options.decimals != null ? value.toFixed(options.decimals) : Math.round(value).toLocaleString();
+      if (t < 1) requestAnimationFrame(frame); else setTimeout(() => node.classList.remove('hot'), 700);
+    };
+    requestAnimationFrame(frame);
+  }
+
+  // Modeled cost avoided = the manual incident that TALOS's automatic catch-and-
+  // rollback replaces, valued conservatively as response LABOR only (no invented
+  // downtime-dollar rate): MEAN_MANUAL_RECOVERY_HOURS x LOADED_RATE x RESPONDERS.
+  // Arithmetic is shown in the counter's unit label and mirrored in
+  // docs/TALOS_SUBMISSION.md Field 7 - change inputs in one place if rates differ.
+  // A regression only counts as "contained" (a saved incident) when it breached
+  // but did NOT take the whole fleet; if everything breached, there was no save.
+  const MODEL_INCIDENT = { hours: 4, rate: 150, responders: 3 };  // 4 x 150 x 3 = $1,800
+  function updateModeledSavings() {
+    const breached = state.breachedHosts.size;
+    const contained = breached > 0 && breached < state.hosts.length;
+    const avoided = contained ? MODEL_INCIDENT.hours * MODEL_INCIDENT.rate * MODEL_INCIDENT.responders : 0;
+    animateNumber('saved', avoided, {currency: true});
+  }
+
+  function showApproval(ring) {
+    state.pendingRing = ring;
+    setText($('approval-ring'), `Execution paused before ${ring}`);
+    setText($('approve'), `Approve ${ring}`);
+    $('approval-bar').classList.add('show');
+  }
+  function hideApproval() { state.pendingRing = null; $('approval-bar').classList.remove('show'); $('approve').disabled = false; }
+
+  function setDiagnosis(title, body, version, confidence) {
+    setText($('diagnosis-title'), title);
+    setText($('diagnosis-body'), body);
+    setText($('diagnosis-version'), version || 'NO PROPOSAL');
+    setText($('confidence'), confidence || 'Active analysis');
+  }
+
+  // End-of-run banner: an unmistakable "you can stop recording now" signal.
+  function showDone(big, sub, ok) {
+    const el = $('talos-done'); if (!el) return;
+    el.style.setProperty('--done-accent', ok ? '#39e39b' : '#f0a23b');
+    el.style.setProperty('--done-glow', ok ? 'rgba(57,227,155,0.38)' : 'rgba(240,162,59,0.32)');
+    $('talos-done-mark').innerHTML = ok ? '&#10003;' : '&#9632;';
+    setText($('talos-done-big'), big);
+    setText($('talos-done-sub'), sub);
+    el.classList.add('show');
+  }
+  function hideDone() { const el = $('talos-done'); if (el) el.classList.remove('show'); }
+
+  function fmtPayload(d) {
+    if (d === null || d === undefined) return '';
+    if (typeof d !== 'object') return String(d);
+    const parts = Object.entries(d).map(([k, v]) =>
+      k + ': ' + ((v !== null && typeof v === 'object') ? JSON.stringify(v) : String(v)));
+    return parts.length ? parts.join('   ') : '{}';
+  }
+
+  function addRawEvent(e) {
+    state.eventCount += 1; setText($('event-count'), `${state.eventCount} events`);
+    const row = document.createElement('div'); row.className = 'event-row';
+    const time = document.createElement('span'); time.className = 'time'; time.textContent = eventTime(e.ts);
+    const kind = document.createElement('span'); kind.className = 'kind'; kind.textContent = e.kind;
+    const payload = document.createElement('span'); payload.className = 'payload'; payload.textContent = fmtPayload(e.data);
+    row.append(time, kind, payload); $('feed').prepend(row);
+    while ($('feed').children.length > 80) $('feed').lastElementChild.remove();
+  }
+
+  function handleEvent(e) {
+    if (!e || !e.kind) return;
+    addRawEvent(e);
+    const d = e.data || {};
+    switch (e.kind) {
+      case 'run_started':
+        state.run = {patch_id: d.patch_id, target_version: d.target_version, status: 'running'};
+        state.breachedHosts.clear(); state.deployFinishedAt.clear(); state.planRings.clear(); state.fleetFixedVersion = null;
+        $('debate').replaceChildren(); animateNumber('recovery', 0, {decimals: 1}); animateNumber('detection', 0, {decimals: 1}); animateNumber('blast', 0); animateNumber('saved', 0, {currency: true});
+        setDiagnosis('No anomaly under investigation', 'Deterministic health gates are monitoring service state, HTTP health, event logs, and memory.', 'NO PROPOSAL', 'Awaiting signal');
+        hideDone(); updateRun(); break;
+      case 'blast_radius_forecast': {
+        const worst = d.worst_case_hosts != null ? d.worst_case_hosts : '?';
+        const ringCount = (d.rings || []).length;
+        setDiagnosis('Blast-radius forecast',
+          `Before any host is touched, TALOS forecasts the worst case: if this build regresses, up to ${worst} host(s) across ${ringCount} ring(s) are exposed. Canary-first sequencing is what keeps the realized blast radius small.`,
+          'PRE-DEPLOY', 'Forecast');
+        break;
+      }
+      case 'plan_proposed': plannerTurn(d); break;
+      case 'critic_verdict': criticTurn(d); break;
+      case 'plan_revising': revisingTurn(d); break;
+      case 'deploy_started': setHost(d.host, 'deploying', d.version); break;
+      case 'deploy_finished': state.deployFinishedAt.set(d.host, new Date(e.ts).getTime()); setHost(d.host, 'deploying', d.version); break;
+      case 'soak_sample': {
+        const passed = (d.gates || []).every((gate) => gate.passed);
+        setHost(d.host, passed ? 'healthy' : 'breached');
+        if (!passed) { state.breachedHosts.add(d.host); animateNumber('blast', state.breachedHosts.size); updateModeledSavings(); }
+        break;
+      }
+      case 'breach_detected': {
+        const affected = ringHosts(d.ring);
+        affected.forEach((h) => { state.breachedHosts.add(h.name); setHost(h.name, 'breached'); });
+        animateNumber('blast', state.breachedHosts.size); updateModeledSavings();
+        const starts = affected.map((h) => state.deployFinishedAt.get(h.name)).filter(Boolean);
+        if (starts.length) animateNumber('detection', Math.max(0, (new Date(e.ts).getTime() - Math.min(...starts)) / 1000), {decimals: 1});
+        setDiagnosis('Gate breach isolated', d.reason || 'A deterministic health gate failed.', 'ROLLBACK ACTIVE', 'Measured signal');
+        break;
+      }
+      case 'rollback_started': setHost(d.host, 'rolling-back', d.to_version); break;
+      case 'rollback_finished_host': setHost(d.host, 'rolling-back', d.to_version); break;
+      case 'fleet_recovered': ringHosts(d.ring).forEach((h) => setHost(h.name, 'healthy')); animateNumber('recovery', Number(d.recovery_s || 0), {decimals: 1}); break;
+      case 'fix_deploying': setHost(d.host, 'fixing', d.version); break;
+      case 'fix_deployed': setHost(d.host, 'fixing', d.version); break;
+      case 'fleet_fixed':
+        state.fleetFixedVersion = d.version; state.breachedHosts.forEach((host) => setHost(host, 'healthy', d.version));
+        setDiagnosis(`Healed to ${d.version}`, `Validated healthy after autonomous roll-forward in ${d.total_s}s.`, `DEPLOYED ${d.version}`, 'Verified'); break;
+      case 'fix_failed': state.breachedHosts.forEach((host) => setHost(host, 'failed', d.version)); setDiagnosis(`Fix ${d.version} failed`, `Fleet did not return healthy within the recovery window (${d.total_s}s).`, 'HUMAN ACTION', 'Failed'); break;
+      case 'diagnosis': setDiagnosis(d.root_cause || 'Regression diagnosed', d.rationale || d.signature || '', `PROPOSE ${d.recommended_version || '?'}`, `${d.confidence || 'unknown'} confidence`); break;
+      case 'fix_proposed': setDiagnosis(`Roll-forward proposed: ${d.version}`, d.reason || 'Diagnostician proposed a corrective build.', `PROPOSE ${d.version}`, 'Policy evaluating'); break;
+      case 'approval_waiting': showApproval(d.ring); break;
+      case 'approved': hideApproval(); break;
+      case 'run_complete': state.run.status = 'success'; updateRun(); showDone('Demo complete', 'Fleet healthy - safe to stop recording.', true); break;
+      case 'run_aborted': state.run.status = 'aborted'; updateRun(); showDone('Run ended', 'Aborted: ' + (d.reason || 'see log') + ' - safe to stop recording.', false); break;
+    }
+  }
+
+  async function loadState() {
+    try {
+      const response = await fetch('/api/state');
+      if (!response.ok) throw new Error(`state ${response.status}`);
+      const snapshot = await response.json();
+      state.hosts = snapshot.hosts || [];
+      state.hosts.forEach((h) => { state.hostState.set(h.name, {status: normalizedHealth(h.health), ring: h.ring}); state.hostVersion.set(h.name, h.version || '?'); });
+      updateRun(snapshot.run || {}); renderFleet();
+    } catch (error) { setText($('run-meta'), `State unavailable: ${error.message}`); }
+  }
+
+  $('approve').addEventListener('click', async () => {
+    if (!state.pendingRing) return;
+    const ring = state.pendingRing; $('approve').disabled = true; setText($('approve'), 'Authorizing...');
+    try {
+      const response = await fetch(`/api/approve/${encodeURIComponent(ring)}`, {method: 'POST'});
+      if (!response.ok) throw new Error(`approval ${response.status}`);
+    } catch (error) { $('approve').disabled = false; setText($('approve'), `Retry ${ring}`); }
+  });
+
+  const source = new EventSource('/events');
+  source.onopen = () => { $('connection').classList.add('live'); setText($('connection'), 'SSE LIVE'); };
+  source.onerror = () => { $('connection').classList.remove('live'); setText($('connection'), 'RECONNECTING'); };
+  source.onmessage = (message) => { try { handleEvent(JSON.parse(message.data)); } catch (error) { console.error('TALOS event error', error); } };
+  loadState();
+})();
+</script>
+<!-- TALOS step-explainer overlay: a plain-English caption of the current step for the
+     audience. Additive + self-contained (own EventSource; the Broadcaster replays history
+     on connect, so it catches every step). Does not touch the war-room above. -->
+<style>
+  #talos-narr {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 9999;
+    display: flex; align-items: center; gap: 14px; padding: 13px 22px;
+    background: linear-gradient(0deg, rgba(8,11,16,0.97), rgba(8,11,16,0.84));
+    border-top: 2px solid var(--narr-accent, #344256);
+    color: #e6edf3; font-family: Inter, "Segoe UI", system-ui, sans-serif;
+    box-shadow: 0 -12px 34px rgba(0,0,0,0.5); transition: border-color .3s ease;
+  }
+  #talos-narr .lbl {
+    flex: none; font-size: 11px; font-weight: 800; letter-spacing: .14em;
+    text-transform: uppercase; color: var(--narr-accent, #8b949e);
+    padding: 4px 11px; border: 1px solid var(--narr-accent, #344256); border-radius: 999px;
+  }
+  #talos-narr .txt { font-size: 21px; font-weight: 600; line-height: 1.25; }
+  #talos-narr .step { flex: none; margin-left: auto; font-size: 12px; color: #6b7888;
+    font-family: Consolas, monospace; }
+  /* Unmistakable end-of-run banner so you know exactly when to stop recording */
+  #talos-done {
+    position: fixed; left: 50%; top: 20px; transform: translateX(-50%) translateY(-14px);
+    z-index: 10000; display: none; align-items: center; gap: 16px;
+    padding: 15px 28px; border-radius: 14px;
+    background: linear-gradient(180deg, rgba(12,27,20,0.98), rgba(8,16,13,0.98));
+    border: 2px solid var(--done-accent, #39e39b);
+    color: #eafff5; font-family: Inter, "Segoe UI", system-ui, sans-serif;
+    box-shadow: 0 18px 50px rgba(0,0,0,0.55), 0 0 40px var(--done-glow, rgba(57,227,155,0.38));
+    opacity: 0; transition: opacity .35s ease, transform .35s ease;
+  }
+  #talos-done.show { display: flex; opacity: 1; transform: translateX(-50%) translateY(0); }
+  #talos-done .mark { flex: none; font-size: 30px; line-height: 1; color: var(--done-accent, #39e39b); }
+  #talos-done .lines { display: flex; flex-direction: column; gap: 3px; }
+  #talos-done .big { font-size: 22px; font-weight: 800; letter-spacing: .03em; text-transform: uppercase; }
+  #talos-done .sub { font-size: 13px; color: #a7dcc7; font-weight: 500; }
+</style>
+<div id="talos-narr">
+  <span class="lbl" id="talos-narr-lbl">TALOS</span>
+  <span class="txt" id="talos-narr-txt">Waiting for a rollout to begin&hellip;</span>
+  <span class="step" id="talos-narr-step"></span>
+</div>
+<div id="talos-done">
+  <span class="mark" id="talos-done-mark">&#10003;</span>
+  <span class="lines">
+    <span class="big" id="talos-done-big">Demo complete</span>
+    <span class="sub" id="talos-done-sub">Safe to stop recording</span>
+  </span>
+</div>
+<script>
+(function () {
+  var band = document.getElementById('talos-narr');
+  var txt = document.getElementById('talos-narr-txt');
+  var lbl = document.getElementById('talos-narr-lbl');
+  var stepEl = document.getElementById('talos-narr-step');
+  var n = 0;
+  var C = { neutral:'#65a9ff', plan:'#65a9ff', warn:'#f2c66d', bad:'#ff6b6b', good:'#42d392', fix:'#5db4ff' };
+  function set(label, text, color) {
+    n += 1; lbl.textContent = label; txt.textContent = text;
+    stepEl.textContent = 'step ' + n;
+    band.style.setProperty('--narr-accent', color || C.neutral);
+  }
+  function describe(ev) {
+    var k = ev.kind, d = ev.data || {};
+    switch (k) {
+      case 'run_started': return ['Directive', 'Directive received — rolling out FleetService ' + d.target_version + '.', C.neutral];
+      case 'plan_proposed': return ['Planner', (d.round > 1 ? 'The Planner is revising the plan to satisfy the Critic.' : 'The Planner is drafting a ring-based rollout plan.'), C.plan];
+      case 'critic_verdict': {
+        if (d.approved) return ['Critic', 'The Critic approved the plan — safe to execute.', C.good];
+        var o = (d.objections && d.objections[0]) || {};
+        return ['Critic · Blocked', 'The Critic blocked the plan: ' + (o.claim || 'unsafe rollout.'), C.warn];
+      }
+      case 'plan_revising': return ['Revising', 'Plan blocked — the Planner is revising it.', C.warn];
+      case 'plan_approved': return ['Approved', 'Plan approved. Nothing executes unreviewed.', C.good];
+      case 'blast_radius_forecast': return ['Forecast', 'Worst-case blast radius if this regresses: ' + d.worst_case_hosts + ' host(s).', C.neutral];
+      case 'baseline_captured': return ['Baseline', 'Health baseline captured before any change.', C.neutral];
+      case 'approval_waiting': return ['Approval', 'Waiting for human approval to proceed to ' + d.ring + '.', C.warn];
+      case 'approved': return ['Approved', 'Approved by ' + (d.by || 'operator') + ' — proceeding.', C.good];
+      case 'deploy_started': return ['Deploy', 'Deploying ' + d.version + ' to ' + d.host + '.', C.plan];
+      case 'deploy_finished': return ['Deploy', d.host + ' is now running ' + d.version + '.', C.plan];
+      case 'soak_sample': {
+        var failed = (d.gates || []).some(function (g) { return !g.passed; });
+        return failed ? ['Soak', 'Health degrading on ' + d.host + '…', C.warn]
+                      : ['Soak', 'Soaking ' + d.host + ' — health matches baseline.', C.neutral];
+      }
+      case 'ring_complete': return ['Ring OK', 'Ring "' + d.ring + '" soaked clean.', C.good];
+      case 'breach_detected': return ['Breach', 'Regression detected — health gate breached: ' + (d.reason || ''), C.bad];
+      case 'rollback_started': return ['Rollback', 'Auto-rolling back ' + d.host + ' to last-good ' + d.to_version + '.', C.warn];
+      case 'rollback_finished_host': return ['Rollback', d.host + ' rolled back to ' + d.to_version + '.', C.warn];
+      case 'recovery_sample': return ['Recovery', 'Verifying the fleet is healthy again…', C.warn];
+      case 'fleet_recovered': return ['Recovered', 'Recovered in ' + d.recovery_s + 's — blast radius contained to one host.', C.good];
+      case 'diagnosis': return ['Diagnosis', 'Diagnostician: ' + d.root_cause + ' — recommend ' + d.recommended_version + '.', C.fix];
+      case 'fix_proposed': return ['Fix', 'Proposed fix: roll forward to ' + d.version + '.', C.fix];
+      case 'fix_deploying': return ['Fix', 'Deploying the fix ' + d.version + ' to ' + d.host + '.', C.fix];
+      case 'fix_deployed': return ['Fix', d.host + ' is on the fix ' + d.version + '.', C.fix];
+      case 'fleet_fixed': return ['Healed', 'Fleet healed to ' + d.version + ' in ' + d.total_s + 's — caught, diagnosed, and fixed autonomously.', C.good];
+      case 'fix_failed': return ['Fix failed', 'The fix did not recover — escalating to a human.', C.bad];
+      case 'report_written': return ['Report', 'Post-deployment report written.', C.neutral];
+      case 'run_complete': return ['Complete', 'Rollout complete — fleet healthy.', C.good];
+      case 'run_aborted': return ['Aborted', 'Run aborted: ' + (d.reason || ''), C.bad];
+      default: return null;
+    }
+  }
+  try {
+    var es = new EventSource('/events');
+    es.onmessage = function (m) { try { var r = describe(JSON.parse(m.data)); if (r) set(r[0], r[1], r[2]); } catch (e) {} };
+  } catch (e) {}
+})();
+</script>
+</body>
+</html>

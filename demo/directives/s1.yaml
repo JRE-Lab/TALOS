@@ -1,0 +1,8 @@
+patch_id: s1-fleetservice-214
+service: FleetService
+target_version: '2.1.4'
+urgency: normal
+constraints:
+  - respect minimum soak windows
+  - ring transitions beyond canary require human approval
+notes: Routine FleetService update, no known risks.

@@ -1,0 +1,14 @@
+# demo/directives/s3c.yaml — seeded regression -> auto-rollback -> autonomous auto-heal
+# Same seeded v2.1.5 regression as s3, but auto_fix flips on the closed loop:
+# breach -> rollback -> Diagnostician -> roll-forward deploy -> fleet ends GREEN on v2.1.6.
+patch_id: s3c-fleetservice-215-autoheal
+service: FleetService
+target_version: '2.1.5'
+urgency: normal
+auto_fix: true
+constraints:
+  - standard canary-first rollout
+notes: >-
+  v2.1.5 carries a seeded regression that surfaces during soak. With auto_fix enabled,
+  the post-rollback Diagnostician names the root cause and TALOS rolls forward to the
+  patched v2.1.6, healing the fleet autonomously.
