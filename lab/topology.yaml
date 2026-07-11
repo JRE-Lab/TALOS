@@ -1,0 +1,18 @@
+service:
+  name: FleetService
+  port: 8080
+  install_dir: 'C:\FleetService'
+policy:
+  min_soak_s: 120
+hosts:
+  - name: TALOS-CANARY
+    ip: 192.168.66.10
+    ring: canary
+  - name: TALOS-R1A
+    ip: 192.168.66.11
+    ring: ring1
+    ha_pair: TALOS-R1B
+  - name: TALOS-R1B
+    ip: 192.168.66.12
+    ring: ring1
+    ha_pair: TALOS-R1A

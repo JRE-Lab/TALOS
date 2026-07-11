@@ -1,0 +1,22 @@
+# lab/topology-noha.yaml - S2 evidence-contrast variant of lab/topology.yaml.
+# Identical fleet (same 3 hosts/IPs), but R1A and R1B carry NO ha_pair tag.
+# Run the SAME urgent directive (demo/directives/s2_urgent.yaml) against this and
+# the Critic has no high-availability topology key to cite, so it APPROVES -
+# the contrast to the default topology, where it BLOCKS. Proves the Critic
+# reasons over the evidence in front of it, not from a script.
+service:
+  name: FleetService
+  port: 8080
+  install_dir: 'C:\FleetService'
+policy:
+  min_soak_s: 120
+hosts:
+  - name: TALOS-CANARY
+    ip: 192.168.66.10
+    ring: canary
+  - name: TALOS-R1A
+    ip: 192.168.66.11
+    ring: ring1
+  - name: TALOS-R1B
+    ip: 192.168.66.12
+    ring: ring1
