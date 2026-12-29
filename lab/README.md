@@ -1,4 +1,4 @@
-# TALOS Lab — 3-VM Hyper-V fleet
+# TALOS lab: three Hyper-V VMs
 
 Fleet, IPs, and rings live in `topology.yaml` (the single source of truth the
 agent, the dashboard, and these scripts all read).
@@ -46,9 +46,12 @@ switch, complete OOBE, then inside each VM:
 
 Reboot each VM after the first run (computer rename).
 
-## 4. Stage builds (host)
+## 4. Build and stage the demo service (host)
+
+The builds are not stored in the repo. Create them with the .NET 8 SDK or newer.
 
 ```powershell
+..\fleetservice\build-all.ps1
 $env:TALOS_FLEET_USER = '<lab admin user>'
 $env:TALOS_FLEET_PASS = '<lab admin pass>'
 .\stage-builds.ps1
@@ -58,7 +61,7 @@ Copies `fleetservice\dist\v2.1.3 .. v2.1.6` to `C:\FleetService\dist\` on
 every VM, deploys v2.1.3 as the live exe, and starts the service. Verify:
 `http://192.168.66.10:8080/health` from the host returns 200.
 
-## 5. Checkpoints — the demo superpower
+## 5. Checkpoints
 
 With the fleet green at v2.1.3, create the `pre-demo` checkpoint on all three:
 
@@ -68,15 +71,15 @@ With the fleet green at v2.1.3, create the `pre-demo` checkpoint on all three:
 }
 ```
 
-Restore between video takes for identical, repeatable runs:
+Restore between runs to start from the same state:
 
 ```powershell
 .\reset-fleet.ps1     # or: uv run talos reset
 ```
 
-## 6. WinRM pitfalls — pay the tax up front (TALOS_BUILD.md §4.4, verbatim)
+## 6. WinRM notes
 
 - Workgroup (no domain): on the **host**, `Set-Item WSMan:\localhost\Client\TrustedHosts -Value "192.168.66.*"`; on VMs, `Enable-PSRemoting -Force`, allow Basic/NTLM, firewall rule for 5985 on the private subnet. Bake into unattend or `lab/provision-vm.ps1`.
 - No second hop needed (host → VM only; deploys run local on the VM) → **no CredSSP**. Keep it that way.
-- The FSToolkit loopback/proxy-shim regression class: explicit param declaration + `@PSBoundParameters` forwarding in any scriptblock you `Invoke-Command`. Don't rediscover it.
+- Declare parameters explicitly in any scriptblock passed to `Invoke-Command` and forward them with `@PSBoundParameters`.
 - Credentials: `TALOS_FLEET_USER` / `TALOS_FLEET_PASS` env vars (lab-only creds), loaded via `.env`, never committed, never logged. Audit records log the *action*, never the secret.

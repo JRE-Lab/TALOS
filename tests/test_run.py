@@ -4,6 +4,10 @@ run produces a verifiable audit/audit.jsonl (M1 acceptance: `talos audit verify`
 Plus the server-lifecycle edges: Ctrl+C mid-run and port-in-use at startup."""
 import asyncio
 import json
+from pathlib import Path
+
+import pytest
+
 
 import talos.run as run_mod
 from talos.audit.hashchain import HashChain
@@ -222,6 +226,8 @@ def test_available_versions_lists_dist_dirs_stripped_and_sorted(tmp_path):
 def test_available_versions_real_repo_dist():
     """Against the real fleetservice/dist/ the helper yields the four builds the
     demo relies on — including 2.1.6, the patched roll-forward target."""
+    if not Path("fleetservice/dist").is_dir():
+        pytest.skip("run fleetservice/build-all.ps1 first")
     assert available_versions() == ["2.1.3", "2.1.4", "2.1.5", "2.1.6"]
 
 

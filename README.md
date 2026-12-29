@@ -1,91 +1,85 @@
 # TALOS
 
-**A multi-agent orchestrator that autonomously patches and self-heals a Windows Server fleet, with guardrails and automated rollback.**
+TALOS uses AI agents to plan a software update for a group of Windows servers, and fixed code to check each step and roll back if something breaks.
 
-TALOS takes a high-level patch directive and drives the entire deploy, verify, monitor, and recover cycle on its own. Agents coordinate through typed, structured messages, and a deterministic gate layer makes the go / no-go calls — the models reason and plan, but they do not sit in the execution decision. If a patch destabilizes a host, TALOS fails safe and rolls back to the last known-good state, and every action is written to a tamper-evident, hash-chained audit ledger.
+![The Critic rejects a plan that would take down both servers in a pair](docs/images/critic-blocks-plan.png)
 
-> **Status:** Demonstrated end to end on a live three-node Windows Server fleet (Hyper-V, WinRM/PSRP). In testing it detected an induced fault in **46.6 seconds** and completed automated recovery in **5.3**. Built solo in a three-week agentic-AI hackathon sprint. Credentials and environment-specific details are omitted; the fleet in `lab/` is a purpose-built, disposable Hyper-V test lab.
+*From [talos-sandbox](https://github.com/JRE-Lab/talos-sandbox), a browser demo with scripted scenarios and a simulated fleet. It shows the same flow as this repo but is not a recording of it.*
 
----
+## Why it matters
 
-## Where the models reason
+AI models are good at planning and explaining, but they can be wrong. TALOS does not let a model run commands or decide whether a server is healthy. The model proposes. Ordinary, testable code decides.
 
-| Agent | Responsibility |
+## Who does what
+
+| Agent (AI model) | Job |
 |---|---|
-| **Planner** | Turns a directive plus the fleet topology into an ordered, ring-based rollout plan — canary first, then wider rings, with soak windows. |
-| **Critic** | Adversarially reviews every plan before anything executes. Blocks unsafe plans (e.g. patching both halves of a high-availability pair at once) with evidence-cited objections until the Planner revises. |
-| **Diagnostician** | When health degrades mid-rollout, classifies the fault and recommends the recovery action and rollback target. |
-| **Reporter** | Writes the post-deployment report or rollback postmortem from the audited event log. |
+| Planner | Turns an update request into ordered steps, starting with one test server |
+| Critic | Reviews the plan against the server layout and can reject it |
+| Diagnostician | After a rollback, suggests the likely cause and a build to try |
+| Reporter | Writes a report from the event log |
 
-Agents communicate through typed structured outputs (Pydantic schemas, not free text), so every handoff is validated.
-
-## Where deterministic code decides
-
-- **Execution** — the orchestrator carries out the *approved* plan through a fixed set of typed, parameter-validated, allowlisted operations over WinRM/PSRP. The agents can never run freeform shell.
-- **Health gates** — pass/fail against a pre-deploy baseline is computed in plain Python during each soak window, not judged by a model.
-- **Audit** — every decision and action is written to a SHA-256 hash-chained ledger (`talos audit verify` proves the chain), so any tampering is detectable.
-
-The design principle throughout: **models reason and propose; deterministic gates make the final call.**
+| Fixed code | Job |
+|---|---|
+| Orchestrator | Runs the approved plan and waits for human approval where the plan asks for it |
+| Health gates | Compare live readings with the numeric limits in the approved plan |
+| Deployer | Runs one fixed script over WinRM and accepts only version numbers such as `2.1.4` |
+| Audit log | Links each entry to the one before it with SHA-256, so an edited entry shows up |
 
 ## How it works
 
 ```
-directive ─▶ Planner ─▶ [Critic gate] ─▶ Executor ─▶ health gates (deterministic)
-                ▲             │                          │              │
-                └── revise ◀──┘ blocks unsafe        healthy?      breached?
-                                                         │              │
-                                                      proceed    Diagnostician
-                                                         │              │
-                                                         │      roll back to last
-                                                         │        known-good
-                                                         ▼              ▼
-                                            Auditor: SHA-256 hash-chained ledger
+request -> Planner -> Critic -> deploy to one ring -> watch health
+              ^          |                              |        |
+              +- revise -+                           healthy   unhealthy
+                                                        |        |
+                                                   next ring   roll back -> Diagnostician -> report
 ```
 
-1. The Planner turns a directive into an ordered, ring-based rollout plan.
-2. The Critic reviews the plan against the real fleet topology; unsafe plans are blocked and revised. *Nothing executes unreviewed.*
-3. The orchestrator applies each step on the target over WinRM/PSRP, allowlisted operations only.
-4. Deterministic health gates verify each host against its pre-deploy baseline during a soak window.
-5. On a breach, the Diagnostician classifies the fault and TALOS rolls back to the last known-good version — containing the damage to the canary instead of the fleet.
-6. Every step lands in the hash-chained audit ledger, and the Reporter writes the postmortem.
+1. The Planner writes a plan. If the Critic rejects it, the Planner tries again, up to three rounds. After that the run stops for a person.
+2. TALOS records each server's starting health and version.
+3. It updates one ring of servers and samples their health for a set time.
+4. If a check fails, that ring goes back to its last good version.
+5. A fixed build is deployed automatically only if the request allows it, the diagnosis is at least medium confidence, and that build exists.
 
-## Tech stack
+## Run the tests
 
-| Layer | Choice |
-|---|---|
-| Orchestration | Python 3.12, OpenAI Agents SDK, typed structured outputs (Pydantic) |
-| Fleet worker | .NET 8 worker service (`fleetservice/`), versioned demo builds in `fleetservice/dist/` |
-| Remote execution | WinRM / PSRP (pypsrp), allowlisted operations only |
-| Target fleet | 3× Windows Server on Hyper-V — provisioning scripts in `lab/` |
-| Live dashboard | FastAPI + server-sent events incident room (`ui/`) |
-| Audit | SHA-256 hash-chained JSONL ledger |
+You need Python 3.12 and [uv](https://docs.astral.sh/uv/). The tests use stand-ins for the servers and the AI model, so no lab or API key is needed.
 
-## Quickstart
-
-```
+```bash
 uv sync
-cp .env.example .env          # OpenAI API key, model tiers, lab credentials
-# provision the Hyper-V lab fleet: see lab/README.md
-uv run talos verify-lab       # confirm fleet reachability and baseline
-uv run talos run demo/directives/s1.yaml
-uv run talos audit verify     # prove the audit chain is intact
-```
-
-The test suite runs fully offline — no API calls, no live fleet:
-
-```
 uv run pytest
+uv run talos --help
 ```
 
-## The two things the demo proves
+## Run it on a lab
 
-- **The Critic blocks a bad plan.** Under an urgent "patch everything now" directive, the Planner proposes patching both members of an HA pair together. The Critic rejects it, citing the actual fleet topology, and forces sequential steps.
-- **A regression is caught and rolled back in seconds.** A patched build looks healthy, then degrades mid-soak. TALOS detects the breach and rolls back to the last-good version automatically, with one host affected instead of the whole fleet.
+You need Hyper-V, three Windows Server VMs, the .NET SDK and an OpenAI API key. Follow [lab/README.md](lab/README.md) to set up the VMs, then:
 
-## Responsible use
+```bash
+cp .env.example .env          # add your API key and lab login
+uv run talos verify-lab
+uv run talos run demo/directives/s1.yaml
+uv run talos audit verify
+```
 
-TALOS performs active administrative operations (patching, service control, rollback) on Windows hosts over WinRM. Use it only on systems and networks you own or are explicitly authorized to manage. It is built to run against an authorized lab or managed fleet, and every action is audited.
+The dashboard opens at http://127.0.0.1:8765 during a run.
+
+## Status
+
+A working prototype, built for a three-VM Hyper-V lab.
+
+- The offline tests pass and run on every push.
+- The lab run was not repeated for this release, and no run logs are published here.
+- The audit check finds edited, inserted or reordered entries. It cannot tell if entries were cut from the end of the file.
+- It has not been used in production. The lab uses HTTP WinRM on a private network, which is not suitable for a real one.
+
+Designed, directed and tested by James Elliott, built with AI coding tools.
+
+## Use it responsibly
+
+TALOS changes services on Windows machines. Use it only on systems you own or are allowed to manage.
 
 ## License
 
-MIT
+[MIT](LICENSE)

@@ -10,7 +10,8 @@ __pycache__/
 /dist/
 /build/
 
-# .NET (FleetService build output — shipped builds live in fleetservice/dist/, which IS tracked)
+# .NET build output. Run fleetservice/build-all.ps1 to create fleetservice/dist/.
+fleetservice/dist/
 fleetservice/**/bin/
 fleetservice/**/obj/
 
